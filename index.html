@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Control de faltantes</title>
+<meta name="theme-color" content="#f3f5f7">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: lista de tarjetas con foto, filtro por sucursal arriba, botón fijo para agregar. Colores de categoría tomados de las tintas de impresión (cian, magenta, amarillo, negro). */
+:root {
+  --bg: #f3f5f7;
+  --card: #ffffff;
+  --fg: #14202b;
+  --muted: #5a6978;
+  --line: #dce2e8;
+  --accent: #1d4ed8;
+  --accent-fg: #ffffff;
+  --danger: #b42318;
+  --danger-bg: #fdecea;
+  --c: #0891b2;
+  --m: #c2185b;
+  --y: #b7791f;
+  --k: #4a5560;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1418; --card: #172028; --fg: #e8eef3; --muted: #93a3b1; --line: #263440;
+    --accent: #6b93ff; --accent-fg: #0b1220; --danger: #ff8a7d; --danger-bg: #3a1f1c;
+    --c: #35c3e6; --m: #f06aa6; --y: #f0b84a; --k: #9aa7b3;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1418; --card: #172028; --fg: #e8eef3; --muted: #93a3b1; --line: #263440;
+  --accent: #6b93ff; --accent-fg: #0b1220; --danger: #ff8a7d; --danger-bg: #3a1f1c;
+  --c: #35c3e6; --m: #f06aa6; --y: #f0b84a; --k: #9aa7b3;
+  color-scheme: dark;
+}
+[hidden]:not([hidden=until-found i]){display:none!important}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 16px; line-height: 1.4;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 112px;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.wrap { max-width: 640px; margin: 0 auto; }
+header.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); padding-block: 14px 10px; }
+h1 { font-family: var(--font-display); font-size: 1.5rem; margin: 0 0 10px; letter-spacing: -0.01em; text-wrap: balance; }
+.search { width: 100%; padding: 11px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--fg); font: inherit; }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0 2px; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 0.9rem; cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--k); flex: none; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--line); padding: 4px; border-radius: 12px; margin-top: 10px; }
+.seg button { border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; padding: 9px; border-radius: 9px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--card); color: var(--fg); }
+ul.list { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.item { background: var(--card); border: 1px solid var(--line); border-radius: 14px; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; padding: 10px; }
+.thumb { width: 96px; height: 96px; border-radius: 10px; background: var(--line); border: 0; padding: 0; overflow: hidden; display: grid; place-items: center; color: var(--muted); font-size: 0.75rem; cursor: zoom-in; }
+.thumb.empty { cursor: default; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.info { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.name { font-family: var(--font-display); font-weight: 600; font-size: 1.05rem; overflow-wrap: anywhere; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; color: var(--muted); font-size: 0.85rem; }
+.cat { display: inline-flex; align-items: center; gap: 6px; }
+.qty { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--fg); }
+.qty.zero { color: var(--danger); }
+.actions { display: flex; gap: 8px; margin-top: auto; flex-wrap: wrap; }
+.btn { font: inherit; font-size: 0.85rem; font-weight: 600; padding: 7px 12px; border-radius: 9px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
+.btn.main { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.btn.warn { color: var(--danger); background: var(--danger-bg); border-color: transparent; }
+.empty-state { text-align: center; color: var(--muted); padding: 48px 16px; border: 1px dashed var(--line); border-radius: 14px; margin-top: 14px; }
+.empty-state strong { display: block; color: var(--fg); font-family: var(--font-display); font-size: 1.1rem; margin-bottom: 6px; }
+.note { margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: var(--danger-bg); color: var(--danger); font-size: 0.9rem; }
+.fab { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 6; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-fg); font: inherit; font-weight: 700; font-size: 1rem; padding: 15px 22px; box-shadow: 0 6px 18px rgba(0,0,0,.25); cursor: pointer; }
+.overlay { position: fixed; inset: 0; z-index: 20; background: rgba(8, 12, 16, .55); display: flex; align-items: flex-end; justify-content: center; }
+.sheet { width: 100%; max-width: 640px; max-height: 92%; overflow-y: auto; background: var(--card); color: var(--fg); border-radius: 18px 18px 0 0; padding: 18px max(16px, env(safe-area-inset-right, 0px)) calc(18px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.sheet h2 { font-family: var(--font-display); margin: 0 0 14px; font-size: 1.25rem; }
+label.f { display: block; font-size: 0.85rem; font-weight: 600; color: var(--muted); margin: 14px 0 6px; }
+.input { width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); font: inherit; }
+.photo-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.preview { width: 88px; height: 88px; border-radius: 10px; object-fit: cover; background: var(--line); }
+.stepper { display: flex; align-items: center; gap: 10px; }
+.stepper .btn { width: 46px; height: 46px; font-size: 1.3rem; padding: 0; }
+.stepper input { width: 90px; text-align: center; font-variant-numeric: tabular-nums; }
+.sheet-actions { display: flex; gap: 10px; margin-top: 20px; }
+.sheet-actions .btn { flex: 1; padding: 13px; font-size: 1rem; }
+.err { color: var(--danger); font-size: 0.9rem; margin-top: 10px; min-height: 1.2em; }
+.lightbox img { max-width: 94%; max-height: 90%; border-radius: 10px; }
+.lightbox { align-items: center; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+@media (max-width: 380px) { .item { grid-template-columns: 76px minmax(0, 1fr); } .thumb { width: 76px; height: 76px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Faltantes</h1>
+    <input id="q" class="search" type="search" placeholder="Buscar producto" aria-label="Buscar producto" autocomplete="off">
+    <div id="cats" class="chips" role="group" aria-label="Filtrar por categoría"></div>
+    <div class="seg" role="group" aria-label="Estado">
+      <button id="v-faltan" type="button" aria-pressed="true">Faltan</button>
+      <button id="v-llegaron" type="button" aria-pressed="false">Ya llegaron</button>
+    </div>
+  </header>
+  <div id="status"></div>
+  <ul id="list" class="list"></ul>
+</div>
+
+<button id="fab" class="fab" type="button" hidden>+ Agregar</button>
+
+<div id="sheet" class="overlay" hidden>
+  <form class="sheet" id="form" role="dialog" aria-modal="true" aria-labelledby="sheet-title" novalidate>
+    <h2 id="sheet-title">Producto que falta</h2>
+
+    <label class="f" for="f-name">Nombre del producto</label>
+    <input id="f-name" class="input" type="text" maxlength="80" autocomplete="off" placeholder="Ej. Tinta negra T544">
+
+    <label class="f">Categoría</label>
+    <div id="f-cats" class="chips" style="flex-wrap: wrap; overflow: visible;"></div>
+    <input id="f-newcat" class="input" type="text" maxlength="30" placeholder="Nombre de la nueva categoría" hidden style="margin-top: 8px;">
+
+    <label class="f">Fotografía</label>
+    <div class="photo-row">
+      <img id="f-prev" class="preview" alt="Vista previa de la foto" hidden>
+      <button type="button" class="btn" id="f-cam">Tomar foto</button>
+      <button type="button" class="btn" id="f-gal">Elegir de galería</button>
+    </div>
+    <input id="f-file-cam" type="file" accept="image/*" capture="environment" hidden>
+    <input id="f-file-gal" type="file" accept="image/*" hidden>
+
+    <label class="f" for="f-qty">Cantidad que hay</label>
+    <div class="stepper">
+      <button type="button" class="btn" id="q-minus" aria-label="Restar uno">−</button>
+      <input id="f-qty" class="input" type="number" inputmode="numeric" min="0" max="9999" value="0">
+      <button type="button" class="btn" id="q-plus" aria-label="Sumar uno">+</button>
+    </div>
+
+    <div id="f-err" class="err" role="alert"></div>
+    <div class="sheet-actions">
+      <button type="button" class="btn" id="f-cancel">Cancelar</button>
+      <button type="submit" class="btn main" id="f-save">Guardar</button>
+    </div>
+  </form>
+</div>
+
+<div id="lightbox" class="overlay lightbox" hidden><img id="lb-img" alt="Foto del producto"></div>
+
+<script>
+/* ================= CONFIGURACIÓN DE FIREBASE =================
+   Pega aquí los datos de tu proyecto (Firebase Console > Configuración del proyecto > Tus apps > Web).
+   Si lo dejas vacío, la app funciona en modo local (datos solo en este dispositivo). */
+var FIREBASE_CONFIG = {
+  apiKey: "",
+  authDomain: "",
+  projectId: "",
+  storageBucket: "",
+  messagingSenderId: "",
+  appId: ""
+};
+
+var usingLocal = !FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId;
+
+function loadScript(src) {
+  return new Promise(function (res, rej) {
+    var s = document.createElement("script");
+    s.src = src; s.onload = res; s.onerror = function () { rej(new Error("No cargó " + src)); };
+    document.head.appendChild(s);
+  });
+}
+
+function makeLocalDb() {
+  var KEY = "faltantes_v1", listeners = [];
+  function read() { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } }
+  function write(arr) {
+    try { localStorage.setItem(KEY, JSON.stringify(arr)); }
+    catch (e) { var err = new Error("quota"); err.code = "quota_exceeded"; throw err; }
+    notify();
+  }
+  function snapshot() {
+    var arr = read().sort(function (a, b) { return (b.createdAt || "") < (a.createdAt || "") ? -1 : 1; }).slice(0, 500);
+    return { metadata: { fromCache: false }, docs: arr.map(function (x) { return { id: x.id, data: function () { return x; } }; }) };
+  }
+  function notify() { var sn = snapshot(); listeners.forEach(function (f) { f(sn); }); }
+  window.addEventListener("storage", function (e) { if (e.key === KEY) notify(); });
+  return {
+    collection: function () {
+      var api = {
+        add: function (data) {
+          return new Promise(function (res, rej) {
+            try {
+              var arr = read();
+              var id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+              data.id = id; arr.push(data); write(arr); res({ id: id });
+            } catch (e) { rej(e); }
+          });
+        },
+        orderBy: function () { return api; },
+        limit: function () { return api; },
+        onSnapshot: function (ok) { listeners.push(ok); ok(snapshot()); }
+      };
+      return api;
+    },
+    doc: function (path) {
+      var id = path.split("/")[1];
+      return {
+        update: function (patch) {
+          return new Promise(function (res, rej) {
+            try { write(read().map(function (x) { if (x.id === id) for (var k in patch) x[k] = patch[k]; return x; })); res(); } catch (e) { rej(e); }
+          });
+        },
+        delete: function () {
+          return new Promise(function (res, rej) {
+            try { write(read().filter(function (x) { return x.id !== id; })); res(); } catch (e) { rej(e); }
+          });
+        }
+      };
+    }
+  };
+}
+
+function getDb() {
+  if (usingLocal) return Promise.resolve(makeLocalDb());
+  var base = "https://www.gstatic.com/firebasejs/10.12.2/";
+  return loadScript(base + "firebase-app-compat.js")
+    .then(function () { return loadScript(base + "firebase-firestore-compat.js"); })
+    .then(function () {
+      firebase.initializeApp(FIREBASE_CONFIG);
+      var f = firebase.firestore();
+      try { f.enablePersistence({ synchronizeTabs: true }).catch(function () {}); } catch (e) {}
+      return f;
+    });
+}
+
+(function () {
+  var DEFAULT_CATS = ["Centro", "Baluc", "Prado"];
+  var COLORS = { Centro: "var(--c)", Baluc: "var(--m)", Prado: "var(--y)" };
+  var items = [];
+  var filterCat = "Todas", view = "faltan", query = "";
+  var canWrite = true, db = null, loaded = false;
+  var formCat = "Centro", formPhoto = "", confirmId = null;
+
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function catColor(c) { return COLORS[c] || "var(--k)"; }
+  function allCats() {
+    var extra = [];
+    items.forEach(function (i) { if (i.category && DEFAULT_CATS.indexOf(i.category) < 0 && extra.indexOf(i.category) < 0) extra.push(i.category); });
+    return DEFAULT_CATS.concat(extra.sort());
+  }
+  function ago(iso) {
+    var s = (Date.now() - new Date(iso).getTime()) / 1000;
+    if (!isFinite(s) || s < 60) return "ahora";
+    if (s < 3600) return "hace " + Math.floor(s / 60) + " min";
+    if (s < 86400) return "hace " + Math.floor(s / 3600) + " h";
+    return "hace " + Math.floor(s / 86400) + " d";
+  }
+
+  function setStatus(msg) {
+    var s = $("status");
+    s.textContent = "";
+    if (msg) { var n = el("div", "note", msg); s.appendChild(n); }
+  }
+
+  function renderChips() {
+    var box = $("cats");
+    box.textContent = "";
+    ["Todas"].concat(allCats()).forEach(function (c) {
+      var b = el("button", "chip");
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(filterCat === c));
+      if (c !== "Todas") { var d = el("span", "dot"); d.style.background = catColor(c); b.appendChild(d); }
+      b.appendChild(document.createTextNode(c));
+      b.addEventListener("click", function () { filterCat = c; render(); });
+      box.appendChild(b);
+    });
+  }
+
+  function render() {
+    renderChips();
+    var faltan = items.filter(function (i) { return i.status !== "repuesto"; });
+    var llegaron = items.filter(function (i) { return i.status === "repuesto"; });
+    $("v-faltan").textContent = "Faltan (" + faltan.length + ")";
+    $("v-llegaron").textContent = "Ya llegaron (" + llegaron.length + ")";
+    $("v-faltan").setAttribute("aria-pressed", String(view === "faltan"));
+    $("v-llegaron").setAttribute("aria-pressed", String(view === "llegaron"));
+
+    var base = view === "faltan" ? faltan : llegaron;
+    var q = query.trim().toLowerCase();
+    var shown = base.filter(function (i) {
+      return (filterCat === "Todas" || i.category === filterCat) && (!q || (i.name || "").toLowerCase().indexOf(q) >= 0);
+    });
+
+    var list = $("list");
+    list.textContent = "";
+    if (!shown.length) {
+      var e = el("li", "empty-state");
+      var strong = el("strong", null, !loaded ? "Cargando…" : (base.length ? "Sin resultados" : (view === "faltan" ? "Nada por reponer" : "Todavía no hay productos repuestos")));
+      e.appendChild(strong);
+      e.appendChild(document.createTextNode(!loaded ? "Buscando los productos del grupo." : (base.length ? "Prueba con otra categoría o con otro nombre." : (view === "faltan" ? (canWrite ? "Cuando algo se agote, toca “Agregar” y regístralo aquí." : "Cuando alguien registre un faltante, aparecerá aquí.") : "Los productos que marques como “Ya llegó” se guardan aquí."))));
+      list.appendChild(e);
+      return;
+    }
+    shown.forEach(function (i) { list.appendChild(card(i)); });
+  }
+
+  function card(i) {
+    var li = el("li", "item");
+    var t = el("button", "thumb" + (i.photo ? "" : " empty"));
+    t.type = "button";
+    if (i.photo) {
+      var img = document.createElement("img");
+      img.src = i.photo; img.alt = "Foto de " + (i.name || "producto");
+      t.appendChild(img);
+      t.addEventListener("click", function () { $("lb-img").src = i.photo; $("lightbox").hidden = false; });
+    } else { t.textContent = "Sin foto"; t.disabled = true; }
+    li.appendChild(t);
+
+    var info = el("div", "info");
+    info.appendChild(el("div", "name", i.name || "Sin nombre"));
+    var meta = el("div", "meta");
+    var cat = el("span", "cat");
+    var d = el("span", "dot"); d.style.background = catColor(i.category);
+    cat.appendChild(d); cat.appendChild(document.createTextNode(i.category || "Otras"));
+    meta.appendChild(cat);
+    var qty = Number(i.qty) || 0;
+    var qn = el("span", "qty" + (qty === 0 ? " zero" : ""), qty === 0 ? "Agotado (0)" : "Quedan " + qty);
+    meta.appendChild(qn);
+    meta.appendChild(el("span", null, ago(i.createdAt)));
+    info.appendChild(meta);
+
+    if (canWrite) {
+      var act = el("div", "actions");
+      var main = el("button", "btn main", i.status === "repuesto" ? "Volver a faltante" : "Ya llegó");
+      main.type = "button";
+      main.addEventListener("click", function () { setItemStatus(i, i.status === "repuesto" ? "falta" : "repuesto"); });
+      var rm = el("button", "btn" + (confirmId === i.id ? " warn" : ""), confirmId === i.id ? "Toca otra vez para quitar" : "Quitar");
+      rm.type = "button";
+      rm.addEventListener("click", function () {
+        if (confirmId === i.id) { removeItem(i); } else { confirmId = i.id; render(); }
+      });
+      act.appendChild(main); act.appendChild(rm);
+      info.appendChild(act);
+    }
+    li.appendChild(info);
+    return li;
+  }
+
+  function setItemStatus(i, status) {
+    db.doc("faltantes/" + i.id).update({ status: status, updatedAt: new Date().toISOString() })
+      .catch(function () { setStatus("No se pudo actualizar. Revisa tu conexión e inténtalo de nuevo."); });
+  }
+  function removeItem(i) {
+    confirmId = null;
+    db.doc("faltantes/" + i.id).delete()
+      .catch(function () { setStatus("No se pudo quitar el producto. Inténtalo de nuevo."); });
+  }
+
+  /* ---------- formulario ---------- */
+  function renderFormCats() {
+    var box = $("f-cats");
+    box.textContent = "";
+    allCats().concat(["__nueva"]).forEach(function (c) {
+      var b = el("button", "chip");
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(formCat === c));
+      if (c === "__nueva") { b.appendChild(document.createTextNode("+ Otra")); }
+      else { var d = el("span", "dot"); d.style.background = catColor(c); b.appendChild(d); b.appendChild(document.createTextNode(c)); }
+      b.addEventListener("click", function () {
+        formCat = c; $("f-newcat").hidden = c !== "__nueva";
+        if (c === "__nueva") $("f-newcat").focus();
+        renderFormCats();
+      });
+      box.appendChild(b);
+    });
+  }
+  function openForm() {
+    $("form").reset();
+    formCat = filterCat !== "Todas" ? filterCat : "Centro";
+    formPhoto = ""; $("f-prev").hidden = true; $("f-newcat").hidden = true; $("f-err").textContent = "";
+    $("f-qty").value = "0"; $("f-save").disabled = false; $("f-save").textContent = "Guardar";
+    renderFormCats();
+    $("sheet").hidden = false;
+    $("f-name").focus();
+  }
+  function closeForm() { $("sheet").hidden = true; }
+
+  function shrink(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var side = 720, q = 0.72, out = "";
+          for (var n = 0; n < 6; n++) {
+            var k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+            var c = document.createElement("canvas");
+            c.width = Math.max(1, Math.round(img.naturalWidth * k));
+            c.height = Math.max(1, Math.round(img.naturalHeight * k));
+            c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+            out = c.toDataURL("image/jpeg", q);
+            if (out.length < 170000) break;
+            side = Math.round(side * 0.8); q = Math.max(0.5, q - 0.05);
+          }
+          URL.revokeObjectURL(url);
+          out.length < 220000 ? resolve(out) : reject(new Error("grande"));
+        } catch (e) { reject(e); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("formato")); };
+      img.src = url;
+    });
+  }
+  function onFile(ev) {
+    var f = ev.target.files && ev.target.files[0];
+    ev.target.value = "";
+    if (!f) return;
+    $("f-err").textContent = "";
+    shrink(f).then(function (data) {
+      formPhoto = data; $("f-prev").src = data; $("f-prev").hidden = false;
+    }).catch(function () { $("f-err").textContent = "No se pudo usar esa foto. Prueba con otra."; });
+  }
+
+  function save(ev) {
+    ev.preventDefault();
+    var name = $("f-name").value.trim();
+    var cat = formCat === "__nueva" ? $("f-newcat").value.trim() : formCat;
+    var qty = parseInt($("f-qty").value, 10);
+    if (!name) { $("f-err").textContent = "Escribe el nombre del producto."; $("f-name").focus(); return; }
+    if (!cat) { $("f-err").textContent = "Escribe el nombre de la categoría."; $("f-newcat").focus(); return; }
+    if (!isFinite(qty) || qty < 0) qty = 0;
+    $("f-save").disabled = true; $("f-save").textContent = "Guardando…";
+    db.collection("faltantes").add({
+      name: name, category: cat, qty: qty, photo: formPhoto,
+      status: "falta", createdAt: new Date().toISOString()
+    }).then(function () { closeForm(); view = "faltan"; render(); })
+      .catch(function (e) {
+        $("f-save").disabled = false; $("f-save").textContent = "Guardar";
+        $("f-err").textContent = e && e.code === "quota_exceeded" ? "Se llenó el espacio de la app. Quita productos viejos y vuelve a intentar." : "No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.";
+      });
+  }
+
+  /* ---------- eventos ---------- */
+  $("q").addEventListener("input", function (e) { query = e.target.value; render(); });
+  $("v-faltan").addEventListener("click", function () { view = "faltan"; render(); });
+  $("v-llegaron").addEventListener("click", function () { view = "llegaron"; render(); });
+  $("fab").addEventListener("click", openForm);
+  $("f-cancel").addEventListener("click", closeForm);
+  $("sheet").addEventListener("click", function (e) { if (e.target === $("sheet")) closeForm(); });
+  $("lightbox").addEventListener("click", function () { $("lightbox").hidden = true; });
+  $("form").addEventListener("submit", save);
+  $("f-cam").addEventListener("click", function () { $("f-file-cam").click(); });
+  $("f-gal").addEventListener("click", function () { $("f-file-gal").click(); });
+  $("f-file-cam").addEventListener("change", onFile);
+  $("f-file-gal").addEventListener("change", onFile);
+  $("q-minus").addEventListener("click", function () { $("f-qty").value = Math.max(0, (parseInt($("f-qty").value, 10) || 0) - 1); });
+  $("q-plus").addEventListener("click", function () { $("f-qty").value = (parseInt($("f-qty").value, 10) || 0) + 1; });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { closeForm(); $("lightbox").hidden = true; }
+  });
+
+  /* ---------- datos compartidos ---------- */
+  render();
+  var timer = setTimeout(function () { if (!loaded) setStatus("Todavía no se pueden cargar los productos. Revisa tu conexión."); }, 10000);
+
+  (async function () {
+    try {
+      db = await getDb();
+      canWrite = true;
+      $("fab").hidden = false;
+      if (usingLocal) setStatus("Modo local: los productos solo se guardan en este dispositivo. Configura Firebase en index.html para compartirlos.");
+      db.collection("faltantes").orderBy("createdAt", "desc").limit(500).onSnapshot(function (snap) {
+        items = snap.docs.map(function (d) { var x = d.data() || {}; x.id = d.id; return x; });
+        if (!snap.metadata.fromCache) { loaded = true; clearTimeout(timer); if (!usingLocal) setStatus(""); }
+        else if (items.length) loaded = true;
+        render();
+      }, function () { clearTimeout(timer); loaded = true; setStatus("No se pudieron cargar los productos."); render(); });
+    } catch (e) { clearTimeout(timer); loaded = true; setStatus("No se pudo conectar con la base de datos."); render(); }
+  })();
+})();
+</script>
+</body>
+</html>
